@@ -99,8 +99,12 @@ the `version` field exactly, or the build stops before packaging.
 3. **Run the release command.**
 
    ```bash
-   npm run release -- 1.0.11 --notes release-notes.md
+   npm run release -- 1.0.11 --notes release-notes.md                  # Codeberg (origin)
+   npm run release -- 1.0.11 --notes release-notes.md --remote github  # GitHub
    ```
+
+   `--remote <name>` (default `origin`, or `$SEFARIA_LENS_RELEASE_REMOTE`) is
+   used for the tag-exists check and both pushes.
 
    `patch`, `minor` and `major` work instead of an explicit version. The script
    checks that you are on `main` with a clean tree and that the tag is new, then
@@ -114,7 +118,10 @@ the `version` field exactly, or the build stops before packaging.
    with `--no-push`. `--skip-tests` exists but should not be needed: the script
    runs the suite so a red release cannot be tagged.
 
-4. **Let the command watch the tag pipeline.** `test` runs first, then
+4. **Let the command watch the tag pipeline.** For a GitHub remote (github.com,
+   or an SSH alias containing "github") it does not watch Woodpecker; it prints
+   the GitHub Actions URL instead, because Actions builds and publishes the tag.
+   The rest of this step applies to Codeberg. `test` runs first, then
    `build-portable`, then `release`. The release step needs the
    `codeberg_release_token` secret; if it is missing, the tests and the build
    still pass and only the upload fails.
@@ -171,6 +178,8 @@ the `version` field exactly, or the build stops before packaging.
    git tag -a v1.0.11 -F release-notes.md
    git push origin v1.0.11
    ```
+
+   For a GitHub release, use `github` in place of `origin` in both pushes.
 
 `npm run dist` still builds `dist/SefariaLens-<version>-portable.exe` locally if
 you want to smoke-test the packaged app before tagging. That output is ignored

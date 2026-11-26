@@ -14,6 +14,7 @@ A desktop study app that reads the [Sefaria](https://www.sefaria.org) library an
 8. **Commentaries, verse by verse** — every verse of a primary source carries its own chooser listing only the works Sefaria links to *that verse* (Rashi, Ramban, Ibn Ezra, Midrash, Targum, halakhic codes, later thought as relevant), grouped and ordered the way Sefaria's own list is. Picking one shows it under that verse alone, Hebrew and English with its license. The whole commentary layer can be switched off from the reader bar.
 9. **Read your way** — Hebrew and its translation sit side by side, verse by verse, with the original on the right and the translation on the left, so you read across rather than down. Hebrew, transliteration, translation, and commentaries are independent layers: turning Hebrew and Transliteration off gives an English-only page, including the answer cards, and the translation then takes the full width. A **Text** selector shows 10, 25, 50, or 100 segments at once (or the whole section), with **Show more** for the rest.
 10. **A notebook of your own** — bookmark any verse, write a note under it, and keep an answer from Ask with its sources. Everything is listed in a **Notebook** view, filtered by kind or by text, and copies out as Markdown. It is stored on your computer and never sent anywhere.
+11. **Today's learning** — a sidebar panel under **Recently opened** lists today's entries from Sefaria's calendar: Parashat Hashavua, Haftarah, Daf Yomi, 929, Daily Mishnah, Daily Rambam, Daf a Week, Halakhah Yomit and Tanya Yomi, whichever Sefaria returns that day (if none of those, the first six with a reference). Clicking one opens it in the reader. A small toggle switches between the Diaspora and Israel schedules and is remembered. The panel refreshes when the date changes, and hides itself if the calendar cannot be reached.
 
 Texts, translations, links, and lexicon entries come from the public Sefaria API. The AI layer is provider-agnostic and optional for reading (required for Q&A and translation).
 
@@ -203,6 +204,8 @@ Selecting a phrase in the reader and choosing **Search** on the floating toolbar
 
 **Reader** carries the same control as a **Chapter** selector beside the transliteration switches. Every chapter of the open work is listed, grouped by section when the work has sections, and the current chapter is preselected — so Zohar, Bereshit 2 can be read straight through to Bereshit 3, or jumped to Noach, from the reader bar. The work's title in the reader is a button back to its shelf. Chapter lists come from Sefaria's `/api/shape`, cached per session in the service layer and per work in the renderer.
 
+In the reader, **←** or **[** opens the previous section, **→** or **]** the next, and **/** focuses the reference field. These keys are ignored while you are typing in a field and outside the reader. **Ctrl/Cmd+K** jumps to **Ask**.
+
 ## Commentaries, verse by verse
 
 Each verse of a primary source carries a small **✦ Commentaries** button. It asks Sefaria for the links on *that verse* ("Genesis 1:2"), so the chooser lists only works that actually comment on it — 239 for Genesis 1:2 — grouped by Sefaria's own categories (Commentary, Quoting Commentary, Midrash, Targum, Talmud, Halakhah, Kabbalah, Chasidut, Musar, Jewish Thought) and ordered inside each group by the classics first, then composition date, then coverage. Groups show eight works with a "+N more" expander, and the list scrolls inside the verse.
@@ -220,6 +223,8 @@ In **Ask**, an answer written by a model has **Save to notebook**, which keeps t
 **Notebook** in the sidebar lists it all, most recently changed first, with filters for bookmarks, notes and answers and a text filter over references, text and notes. Opening a passage returns to the chapter it was saved from with the verse brought into view. **Copy as Markdown** puts the whole notebook on the clipboard and **Save as file…** writes it wherever you choose. Removing an entry asks once, because a note cannot be recovered.
 
 The notebook is one file, `notebook.json`, in the app's data folder. It is not a cache: nothing in it expires, it is written to a temporary file and renamed so a crash cannot leave half a notebook, a file that cannot be parsed is set aside as `notebook.unreadable-<time>.json` instead of being overwritten, and one that exists but cannot be opened (locked by a sync client, say) blocks saving with a message until it can.
+
+**Back up…** saves the whole notebook as JSON (`sefaria-lens-notebook-<date>.json`), through the Save dialog, or as a download in the browser harness. Unlike the Markdown export, a backup can be restored. **Restore…** takes a backup or a copy of `notebook.json` and merges it into the notebook; it never replaces it. Entries are matched by passage ref or by question and answer; the more recently changed copy wins and keeps the existing id, and nothing is deleted. Entries over the notebook limits or with nothing to keep are skipped, and a message reports how many were added, updated, already here and skipped. Files over 20 MB are refused.
 
 ## Transliteration
 
@@ -345,6 +350,7 @@ src/study.js         the notebook: bookmarks, notes and saved answers in one loc
 src/cache.js         disk + memory cache, pruned by age and count
 src/util.js          HTML/footnote stripping, segment normalisation, ref parsing
 renderer/            plain HTML/CSS/JS UI (no build step); notebook.js holds the notebook's UI
+renderer/calendar.js  the Today's learning panel
 tools/devserver.js   browser harness exposing the same RPC over HTTP, same-origin only
 tools/shoot.js       offscreen Electron screenshot harness
 tools/release.js     cut a version tag; tools/watch-release.js follows its pipeline
@@ -361,7 +367,7 @@ Transliteration and the app's own code are original to this project and released
 
 ## Privacy
 
-Questions go to your selected AI provider; passage text from Sefaria is included in the prompt. Sefaria receives only text/search requests. Nothing else leaves the machine; the notebook in particular is never sent to Sefaria or to a model. Responses are cached locally under the Electron user-data directory; entries older than thirty days are removed at startup, and deleting that folder clears the rest.
+Questions go to your selected AI provider; passage text from Sefaria is included in the prompt. Sefaria receives only text/search requests and the calendar request for Today's learning, which sends only the date and the Diaspora/Israel choice. Nothing else leaves the machine; the notebook in particular is never sent to Sefaria or to a model. Responses are cached locally under the Electron user-data directory; entries older than thirty days are removed at startup, and deleting that folder clears the rest.
 
 ## Continuous integration
 
@@ -379,7 +385,7 @@ Nothing needs enabling: the workflow runs as soon as it is on `main`, and the re
 
 `git tag -a v1.0.11 -F notes.md && git push github v1.0.11` is the whole release on GitHub. Re-running a tag build replaces the assets of an existing release.
 
-Before anything is published the Windows job launches the app it just built with `SEFARIA_LENS_SMOKE=1` ([electron/smoke.js](electron/smoke.js)): headless, on a throwaway profile, it opens passages, switches a translation, picks a commentary, walks the library breadcrumb and writes, lists and removes a notebook entry, then exits 0 or 1 and prints what it saw. It reads the live Sefaria API, so a failure gets one retry before the build is failed. `npm run release` still pushes to `origin` and watches Woodpecker; use `--no-push` and push the tag to GitHub by hand until it learns about Actions.
+Before anything is published the Windows job launches the app it just built with `SEFARIA_LENS_SMOKE=1` ([electron/smoke.js](electron/smoke.js)): headless, on a throwaway profile, it opens passages, switches a translation, picks a commentary, walks the library breadcrumb and writes, lists and removes a notebook entry, then exits 0 or 1 and prints what it saw. It reads the live Sefaria API, so a failure gets one retry before the build is failed. `npm run release` takes `--remote <name>` (default `origin`, or `$SEFARIA_LENS_RELEASE_REMOTE`), used for the tag-exists check and both pushes. When that remote is on GitHub (github.com, or an SSH alias containing "github" such as this project's `github-sefarialens`), the command does not watch Woodpecker; it prints the GitHub Actions URL instead, because Actions builds and publishes the tag. A GitHub release is therefore `npm run release -- <version|patch|minor> --remote github`.
 
 ### Woodpecker on Codeberg
 
