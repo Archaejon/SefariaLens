@@ -659,6 +659,8 @@ function createService({
     'study.setNote': async (params = {}) => ({ item: study.setNote(params) }),
     'study.remove': async (params = {}) => study.remove(params),
     'study.export': async () => study.exportMarkdown(),
+    'study.backup': async () => study.exportBackup(),
+    'study.restore': async (params = {}) => study.importBackup(params),
 
     'suggestions': async () => ([
       'What does the Torah say about caring for strangers?',
