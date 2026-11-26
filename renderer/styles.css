@@ -141,6 +141,13 @@ a:hover { text-decoration: underline; }
 }
 .recent:hover { background: var(--panel); color: var(--ink); }
 
+.today { display: flex; flex-direction: column; gap: 2px; }
+.today-item { display: flex; flex-direction: column; text-align: left; }
+.today-item.is-static { padding: 6px 10px; color: var(--ink-dim); font-size: 13px; cursor: default; }
+.today-kind { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .1em; }
+.today-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-loc { margin-top: 6px; }
+
 .sidebar-foot { border-top: 1px solid var(--line-soft); padding-top: 12px; }
 .sidebar-foot .ghost { margin-bottom: 8px; }
 
