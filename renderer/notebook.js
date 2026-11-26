@@ -352,7 +352,7 @@ function renderNotebook() {
     tabs.innerHTML = NB_FILTERS.map(([id, label]) =>
       `<button data-nb-filter="${id}" class="${S.nbFilter === id ? 'is-active' : ''}">${label}</button>`).join('');
   }
-  for (const id of ['#nb-export', '#nb-save']) {
+  for (const id of ['#nb-export', '#nb-save', '#nb-backup']) {
     const button = $(id);
     if (button) button.disabled = !S.study.length;
   }
@@ -444,6 +444,51 @@ async function saveNotebookFile() {
   }
 }
 
+/** Save everything as JSON, which unlike the Markdown export can be restored. */
+async function backupNotebook() {
+  try {
+    const out = await api.rpc('study.backup');
+    const name = `sefaria-lens-notebook-${new Date().toISOString().slice(0, 10)}.json`;
+    if (typeof api.saveFile === 'function') {
+      const res = await api.saveFile({ name, content: out.json });
+      if (res && res.saved) toast(`Backup of ${out.count} entr${out.count === 1 ? 'y' : 'ies'} saved to ${res.path}`);
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([out.json], { type: 'application/json;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (err) {
+    toast(`Could not back up the notebook: ${err.message}`, 'err');
+  }
+}
+
+async function restoreNotebook(file) {
+  // Checked before reading, so a wrongly picked huge file is never loaded.
+  if (file.size > 20 * 1024 * 1024) {
+    toast('That file is too large to be a notebook backup (over 20 MB)', 'err');
+    return;
+  }
+  try {
+    const json = await file.text();
+    const { added, updated, unchanged, skipped } = await api.rpc('study.restore', { json });
+    await loadStudy();
+    renderNotebook();
+    if (!added && !updated) {
+      toast('Nothing new in that backup');
+      return;
+    }
+    toast(`Restored: ${added} added, ${updated} updated, ${unchanged} already here`
+      + (skipped > 0 ? `, ${skipped} skipped` : ''));
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
 /* ------------------------------------------------------------------ events */
 
 // Delegated from the document: the reader body, the answer and the notebook
@@ -501,7 +546,17 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (hit('#nb-export')) { exportNotebook(); return; }
-  if (hit('#nb-save')) saveNotebookFile();
+  if (hit('#nb-save')) { saveNotebookFile(); return; }
+  if (hit('#nb-backup')) { backupNotebook(); return; }
+  if (hit('#nb-restore')) $('#nb-restore-file').click();
+});
+
+document.addEventListener('change', (e) => {
+  if (!e.target || e.target.id !== 'nb-restore-file') return;
+  const file = e.target.files[0];
+  // Cleared so that picking the same file again still fires a change.
+  e.target.value = '';
+  if (file) restoreNotebook(file);
 });
 
 document.addEventListener('keydown', (e) => {

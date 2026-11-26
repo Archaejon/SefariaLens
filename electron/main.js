@@ -121,7 +121,11 @@ app.whenReady().then(() => {
     const name = path.basename(String((file && file.name) || '')).replace(/[^\w.\- ]/g, '_') || 'notebook.md';
     const choice = await dialog.showSaveDialog(mainWindow, {
       defaultPath: path.join(app.getPath('documents'), name),
-      filters: [{ name: 'Markdown', extensions: ['md'] }, { name: 'All files', extensions: ['*'] }],
+      // The dialog is shared by the Markdown export and the JSON backup.
+      filters: [
+        /\.json$/i.test(name) ? { name: 'JSON backup', extensions: ['json'] } : { name: 'Markdown', extensions: ['md'] },
+        { name: 'All files', extensions: ['*'] },
+      ],
     });
     if (choice.canceled || !choice.filePath) return { saved: false };
     await fs.promises.writeFile(choice.filePath, content, 'utf8');

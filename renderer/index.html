@@ -200,6 +200,9 @@
                  aria-label="Filter the notebook" placeholder="Filter by reference, text or note…">
           <button type="button" id="nb-export" class="ghost small">Copy as Markdown</button>
           <button type="button" id="nb-save" class="ghost small">Save as file…</button>
+          <button type="button" id="nb-backup" class="ghost small" title="Save everything as a JSON file you can restore later">Back up…</button>
+          <button type="button" id="nb-restore" class="ghost small" title="Merge a backup into this notebook">Restore…</button>
+          <input type="file" id="nb-restore-file" accept=".json,application/json" class="hidden">
         </div>
 
         <div id="nb-meta" class="search-meta" role="status"></div>
