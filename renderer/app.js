@@ -2030,6 +2030,9 @@ function renderRecents() {
 /* ------------------------------------------------------------------ events */
 
 function bindEvents() {
+  $('#reader-prev').title = 'Previous section (← or [)';
+  $('#reader-next').title = 'Next section (→ or ])';
+
   $('#nav').addEventListener('click', (e) => {
     const btn = e.target.closest('.nav-btn');
     if (btn) setView(btn.dataset.view);
@@ -2403,6 +2406,24 @@ function bindEvents() {
       // Escape leaves the first-run wizard for next launch rather than
       // recording a choice the user did not make.
       if (!$('#setup-modal').classList.contains('hidden')) closeSetup();
+    }
+
+    // reader navigation
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return;
+    if (!$('#setup-modal').classList.contains('hidden') || S.view !== 'reader' || !S.reader) return;
+    if ((e.key === 'ArrowLeft' || e.key === '[') && S.reader.prev) {
+      e.preventDefault();
+      openRef(S.reader.prev);
+    }
+    if ((e.key === 'ArrowRight' || e.key === ']') && S.reader.next) {
+      e.preventDefault();
+      openRef(S.reader.next);
+    }
+    if (e.key === '/') {
+      e.preventDefault();
+      $('#reader-ref').focus();
+      $('#reader-ref').select();
     }
   });
 }
