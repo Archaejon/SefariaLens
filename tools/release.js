@@ -9,6 +9,7 @@
  *   npm run release -- 1.0.11 --notes release-notes.md
  *   npm run release -- patch                      # notes from the commits
  *   npm run release -- 1.0.11 --no-push --dry-run
+ *   npm run release -- 1.1.0 --remote github
  *   npm run release -- --watch v1.0.11            # check an existing tag
  *
  * The release itself is built by CI from the tag (see CONTRIBUTING.md), so the
@@ -58,6 +59,7 @@ function parseArgs(argv) {
     wait: true,
     timeoutMinutes: 40,
     verifyDownload: true,
+    remote: process.env.SEFARIA_LENS_RELEASE_REMOTE || 'origin',
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -68,6 +70,12 @@ function parseArgs(argv) {
     } else if (arg === '--watch') {
       args.watch = argv[i + 1];
       if (!args.watch || args.watch.startsWith('-')) throw new ReleaseError('--watch needs a tag like v1.0.11');
+      i += 1;
+    } else if (arg === '--remote') {
+      args.remote = argv[i + 1];
+      if (!args.remote || args.remote.startsWith('-')) {
+        throw new ReleaseError('--remote needs a git remote name like github');
+      }
       i += 1;
     } else if (arg === '--no-watch') {
       args.wait = false;
@@ -179,14 +187,14 @@ function dirtyEntries(notesPath) {
   });
 }
 
-function tagExists(tag) {
+function tagExists(tag, remote = 'origin') {
   const local = spawnSync('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}`], { cwd: ROOT });
   if (local.status === 0) return true;
-  const remote = spawnSync('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`], {
+  const listed = spawnSync('git', ['ls-remote', '--tags', remote, `refs/tags/${tag}`], {
     cwd: ROOT,
     encoding: 'utf8',
   });
-  return remote.status === 0 && Boolean(String(remote.stdout || '').trim());
+  return listed.status === 0 && Boolean(String(listed.stdout || '').trim());
 }
 
 function notesFromCommits(since) {
@@ -224,6 +232,7 @@ function printHelp() {
   --watch <tag>    only follow an existing tag: report the pipeline and the
                    release asset, verify its SHA-256, change nothing
   --no-watch       push and exit without waiting for the build
+  --remote <name>   git remote to push to and check tags on (default: origin, or $SEFARIA_LENS_RELEASE_REMOTE); a GitHub remote is not watched, GitHub Actions builds the tag
   --timeout <min>  how long to watch a tag pipeline (default: 40)
   --no-verify-download
                    do not download the published exe to check its SHA-256
@@ -251,10 +260,15 @@ function ciTokenSetting() {
   return process.env.SEFARIA_LENS_CI_TOKEN || process.env.WOODPECKER_TOKEN || null;
 }
 
-function originRepo() {
-  const remote = spawnSync('git', ['remote', 'get-url', 'origin'], { cwd: ROOT, encoding: 'utf8' });
-  if (remote.status !== 0) return null;
-  return parseRepoUrl(remote.stdout.trim());
+function remoteRepo(remote = 'origin') {
+  const url = spawnSync('git', ['remote', 'get-url', remote], { cwd: ROOT, encoding: 'utf8' });
+  if (url.status !== 0) return null;
+  return parseRepoUrl(url.stdout.trim());
+}
+
+/** github.com, its subdomains, or an SSH host alias such as `github-sefarialens`. */
+function isGitHubHost(host) {
+  return /(^|[.-])github([.-]|$)/i.test(String(host || ''));
 }
 
 function commitFor(tag) {
@@ -265,15 +279,19 @@ function commitFor(tag) {
 /**
  * Watch one tag to completion: true when the exe is on the release, false when
  * the build failed or the asset is missing, null when there is nothing to watch
- * (a local origin). Only `--watch` treats an unreadable origin as an error;
- * during a release the push has already happened, so it is a warning.
+ * (a local or GitHub remote). Only `--watch` treats an unreadable remote as an
+ * error; during a release the push has already happened, so it is a warning.
  */
-async function watchTag({ tag, version, timeoutMinutes, verifyDownload, strict }) {
-  const repo = originRepo();
+async function watchTag({ tag, version, timeoutMinutes, verifyDownload, strict, remote = 'origin' }) {
+  const repo = remoteRepo(remote);
   if (!repo) {
-    const message = 'origin is not a remote this tool understands, so the pipeline cannot be watched';
+    const message = `${remote} is not a remote this tool understands, so the pipeline cannot be watched`;
     if (strict) throw new ReleaseError(message);
     console.warn(`release: ${message}; check the tag by hand.`);
+    return null;
+  }
+  if (isGitHubHost(repo.host)) {
+    console.log(`release: ${tag} was pushed to GitHub; GitHub Actions builds and publishes it. Follow it at https://github.com/${repo.owner}/${repo.name}/actions`);
     return null;
   }
   const result = await watchRelease({
@@ -308,8 +326,10 @@ async function main(argv) {
       timeoutMinutes: args.timeoutMinutes,
       verifyDownload: args.verifyDownload,
       strict: true,
+      remote: args.remote,
     });
-    return ok ? 0 : 1;
+    // null means there is nothing to watch (GitHub), which is not a failure.
+    return ok === false ? 1 : 0;
   }
   if (!args.version) {
     printHelp();
@@ -329,7 +349,7 @@ async function main(argv) {
   if (branch !== 'main') throw new ReleaseError(`releases are cut from main, not ${branch}`);
   const dirty = dirtyEntries(args.notes);
   if (dirty.length) throw new ReleaseError(`working tree is not clean:\n${dirty.join('\n')}`);
-  if (tagExists(tag)) throw new ReleaseError(`tag ${tag} already exists locally or on origin`);
+  if (tagExists(tag, args.remote)) throw new ReleaseError(`tag ${tag} already exists locally or on ${args.remote}`);
 
   const before = fs.readFileSync(readmePath, 'utf8');
   const updated = updateReadme(before, current, next);
@@ -346,8 +366,8 @@ async function main(argv) {
     console.log(`[dry run] would ${args.tests ? 'run npm test, ' : ''}commit, tag ${tag} with ${notes.split('\n').length} line(s) of notes`);
     console.log(`[dry run] would ${args.push
       ? (args.wait
-        ? `push main and the tag, then watch the tag pipeline for the exe${args.verifyDownload ? ' and verify its SHA-256' : ''}`
-        : 'push main and the tag without waiting for the build')
+        ? `push main and the tag to ${args.remote}, then watch the tag pipeline for the exe${args.verifyDownload ? ' and verify its SHA-256' : ''}`
+        : `push main and the tag to ${args.remote} without waiting for the build`)
       : 'leave the commit and tag local'}`);
     return 0;
   }
@@ -377,8 +397,8 @@ async function main(argv) {
     console.log(`Committed and tagged ${tag}`);
 
     if (args.push) {
-      git(['push', 'origin', 'HEAD:main']);
-      git(['push', 'origin', tag]);
+      git(['push', args.remote, 'HEAD:main']);
+      git(['push', args.remote, tag]);
       console.log(`\nPushed. CI builds the portable exe from ${tag}.`);
       if (!args.wait) {
         console.log(`Watch it with: npm run release -- --watch ${tag}`);
@@ -388,6 +408,7 @@ async function main(argv) {
         timeoutMinutes: args.timeoutMinutes,
         verifyDownload: args.verifyDownload,
         strict: false,
+        remote: args.remote,
       })) === false) {
         // The commit and the tag are already on main, so there is nothing to
         // roll back; the release users download is simply incomplete, which is
@@ -395,7 +416,7 @@ async function main(argv) {
         return 1;
       }
     } else {
-      console.log(`\nNot pushed. When ready: git push origin main && git push origin ${tag}`);
+      console.log(`\nNot pushed. When ready: git push ${args.remote} main && git push ${args.remote} ${tag}`);
     }
     return 0;
   } catch (err) {
@@ -406,7 +427,7 @@ async function main(argv) {
       // The commit and tag are valid local work; only the push failed. Undoing
       // the files would not undo the commit, so point at the push instead.
       console.error(`\nRelease failed after ${tag} was committed and tagged; the local refs are intact.`);
-      console.error(`Push them with: git push origin HEAD:main && git push origin ${tag}`);
+      console.error(`Push them with: git push ${args.remote} HEAD:main && git push ${args.remote} ${tag}`);
     }
     throw err;
   }
@@ -424,4 +445,4 @@ if (require.main === module) {
   );
 }
 
-module.exports = { parseArgs, parseVersion, bumpVersion, compareVersions, updateReadme, dirtyEntries, main, watchTag };
+module.exports = { parseArgs, parseVersion, bumpVersion, compareVersions, updateReadme, dirtyEntries, main, watchTag, isGitHubHost };

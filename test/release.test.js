@@ -1,7 +1,22 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseArgs, bumpVersion, compareVersions, updateReadme } = require('../tools/release.js');
+const { parseArgs, bumpVersion, compareVersions, updateReadme, isGitHubHost } = require('../tools/release.js');
+
+/** Run `fn` with SEFARIA_LENS_RELEASE_REMOTE set to `value` (unset when undefined), then restore it. */
+function withRemoteEnv(value, fn) {
+  const saved = process.env.SEFARIA_LENS_RELEASE_REMOTE;
+  const set = (next) => {
+    if (next === undefined) delete process.env.SEFARIA_LENS_RELEASE_REMOTE;
+    else process.env.SEFARIA_LENS_RELEASE_REMOTE = next;
+  };
+  set(value);
+  try {
+    fn();
+  } finally {
+    set(saved);
+  }
+}
 
 test('an explicit version is accepted as given', () => {
   assert.strictEqual(bumpVersion('1.0.10', '1.2.3'), '1.2.3');
@@ -40,17 +55,19 @@ test('a README that names no exe reports zero replacements', () => {
 });
 
 test('flags parse and default to pushing, testing and watching', () => {
-  const plain = parseArgs(['1.0.11']);
-  assert.deepStrictEqual(plain, {
-    version: '1.0.11',
-    notes: null,
-    push: true,
-    dryRun: false,
-    tests: true,
-    watch: null,
-    wait: true,
-    timeoutMinutes: 40,
-    verifyDownload: true,
+  withRemoteEnv(undefined, () => {
+    assert.deepStrictEqual(parseArgs(['1.0.11']), {
+      version: '1.0.11',
+      notes: null,
+      push: true,
+      dryRun: false,
+      tests: true,
+      watch: null,
+      wait: true,
+      timeoutMinutes: 40,
+      verifyDownload: true,
+      remote: 'origin',
+    });
   });
   const guarded = parseArgs(['patch', '--notes', 'notes.md', '--no-push', '--dry-run', '--skip-tests']);
   assert.strictEqual(guarded.notes, 'notes.md');
@@ -81,6 +98,34 @@ test('a watch flag without a tag or a sane timeout is refused', () => {
   assert.throws(() => parseArgs(['--watch', '--no-push']), /needs a tag/);
   assert.throws(() => parseArgs(['1.0.12', '--timeout', '0']), /positive number of minutes/);
   assert.throws(() => parseArgs(['1.0.12', '--timeout', 'soon']), /positive number of minutes/);
+});
+
+test('the remote defaults to origin and --remote selects another', () => {
+  withRemoteEnv(undefined, () => {
+    assert.strictEqual(parseArgs(['1.0.12']).remote, 'origin');
+    assert.strictEqual(parseArgs(['1.0.12', '--remote', 'github']).remote, 'github');
+  });
+});
+
+test('the environment sets the default remote', () => {
+  withRemoteEnv('github', () => {
+    assert.strictEqual(parseArgs(['1.0.12']).remote, 'github');
+    assert.strictEqual(parseArgs(['1.0.12', '--remote', 'origin']).remote, 'origin');
+  });
+});
+
+test('a remote flag without a name is refused', () => {
+  assert.throws(() => parseArgs(['--remote']), /needs a git remote name/);
+  assert.throws(() => parseArgs(['--remote', '--dry-run']), /needs a git remote name/);
+});
+
+test('GitHub hosts are recognised, including SSH aliases', () => {
+  for (const host of ['github.com', 'ssh.github.com', 'github-sefarialens', 'work.github']) {
+    assert.strictEqual(isGitHubHost(host), true, host);
+  }
+  for (const host of ['codeberg.org', 'gitlab.com', 'notgithubby.org']) {
+    assert.strictEqual(isGitHubHost(host), false, host);
+  }
 });
 
 test('an unknown flag or a missing notes path is refused', () => {
