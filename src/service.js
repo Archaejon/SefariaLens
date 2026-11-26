@@ -325,6 +325,20 @@ function createService({
 
     'library.toc': async () => sefaria.toc(),
 
+    // Today's learning. `date` is a local calendar day, 'YYYY-MM-DD'.
+    'calendar.today': async ({ date, diaspora = true } = {}) => {
+      let parsed = new Date();
+      if (date !== undefined) {
+        if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          throw Object.assign(new Error('A date must look like 2026-11-26'), { code: 'BAD_INPUT' });
+        }
+        const [y, m, d] = date.split('-').map(Number);
+        parsed = new Date(y, m - 1, d);
+      }
+      if (typeof sefaria.calendars !== 'function') return { date: '', diaspora: Boolean(diaspora), items: [] };
+      return await sefaria.calendars({ date: parsed, diaspora: diaspora !== false });
+    },
+
     /**
      * Sections and chapters of one work, so the library can show a chapter grid
      * without opening the text, and the reader can offer a jump control.

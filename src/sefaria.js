@@ -490,6 +490,44 @@ class Sefaria {
     return this.text(`${work} ${suffix}`);
   }
 
+  /**
+   * "Today's learning": the weekly parasha, Daf Yomi, 929 and the rest, for the
+   * local calendar day of `date`. The diaspora and Israel readings can differ.
+   */
+  async calendars({ date = new Date(), diaspora = true, timezone } = {}) {
+    const year = date.getFullYear();
+    const month = date.getMonth() + 1;
+    const dayOfMonth = date.getDate();
+    const day = `${year}-${String(month).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
+    return this.cache.wrap('calendar', `v1|${day}|d${diaspora ? 1 : 0}`, async () => {
+      const params = new URLSearchParams({
+        year: String(year),
+        month: String(month),
+        day: String(dayOfMonth),
+        diaspora: diaspora ? '1' : '0',
+      });
+      if (typeof timezone === 'string' && timezone) params.set('timezone', timezone);
+      const data = await this.request(`${BASE}/api/calendars?${params}`);
+      const items = Array.isArray(data.calendar_items) ? data.calendar_items : [];
+      return {
+        date: day,
+        diaspora: Boolean(diaspora),
+        items: items.map((item) => ({
+          title: item.title?.en || '',
+          heTitle: item.title?.he || '',
+          display: item.displayValue?.en || '',
+          heDisplay: item.displayValue?.he || '',
+          ref: item.ref || '',
+          heRef: item.heRef || '',
+          category: item.category || '',
+          order: Number(item.order) || 0,
+        }))
+          .filter((item) => item.ref || item.display)
+          .sort((a, b) => a.order - b.order),
+      };
+    });
+  }
+
   /** Table of contents, used for the library browser. */
   async toc() {
     return this.cache.wrap('toc', 'v1', async () => {
@@ -547,7 +585,8 @@ class Sefaria {
   }
 
   async index(title) {
-    if (!title) return null;      return this.cache.wrap('index', `v2|${title}`, async () => {
+    if (!title) return null;
+    return this.cache.wrap('index', `v2|${title}`, async () => {
       const data = await this.request(`${BASE}/api/v2/index/${encodeURIComponent(title)}`);
       return {
         title: data.title || title,
