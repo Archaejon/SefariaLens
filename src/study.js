@@ -20,6 +20,8 @@ const MAX_NOTE = 10000;
 const MAX_TEXT = 2000;
 const MAX_ANSWER = 8000;
 const MAX_SOURCES = 12;
+const BACKUP_FORMAT = 'sefaria-lens-notebook';
+const MAX_BACKUP = 20 * 1024 * 1024;
 
 const text = (value, max) => {
   const s = String(value == null ? '' : value).replace(/\r\n?/g, '\n').trim();
@@ -30,6 +32,15 @@ const line = (value, max) => text(value, max).replace(/\s+/g, ' ');
 function studyError(message, code) {
   return Object.assign(new Error(message), { code });
 }
+
+// Shared by saving and importing, so a restored answer is held to the same limits.
+const cleanSources = (sources) => (Array.isArray(sources) ? sources : []).slice(0, MAX_SOURCES)
+  .map((s) => ({
+    ref: line(s && s.ref, 300),
+    tierLabel: line(s && s.tierLabel, 60),
+    justification: text(s && s.justification, 1000),
+  }))
+  .filter((s) => s.ref);
 
 class Study {
   constructor(file, { now = () => Date.now() } = {}) {
@@ -185,13 +196,7 @@ class Study {
       caveats: text(caveats, 1000),
       confidence: line(confidence, 20),
       model: line(model, 120),
-      sources: (Array.isArray(sources) ? sources : []).slice(0, MAX_SOURCES)
-        .map((s) => ({
-          ref: line(s && s.ref, 300),
-          tierLabel: line(s && s.tierLabel, 60),
-          justification: text(s && s.justification, 1000),
-        }))
-        .filter((s) => s.ref),
+      sources: cleanSources(sources),
       note: '',
       createdAt: at,
       updatedAt: at,
@@ -222,6 +227,115 @@ class Study {
       if (removed) this.save();
       return { removed };
     });
+  }
+
+  /** The whole notebook as JSON that importBackup can read back. */
+  exportBackup() {
+    this.ready();
+    const items = this.list();
+    const json = JSON.stringify({
+      format: BACKUP_FORMAT,
+      version: FILE_VERSION,
+      exportedAt: new Date(this.now()).toISOString(),
+      items,
+    }, null, 2);
+    return { json, count: items.length };
+  }
+
+  /**
+   * Merge a backup (or a copy of notebook.json) into this notebook. Nothing is
+   * removed, and for an entry held by both the more recently changed one wins.
+   */
+  importBackup({ json } = {}) {
+    return this.change(() => {
+      if (typeof json !== 'string' || json.length > MAX_BACKUP) {
+        throw studyError('That file is too large to be a notebook backup.', 'BAD_REQUEST');
+      }
+      let data;
+      try {
+        data = JSON.parse(json);
+      } catch {
+        data = null;
+      }
+      if (!data || !Array.isArray(data.items)
+        || (data.format !== undefined && data.format !== BACKUP_FORMAT)) {
+        throw studyError('That file is not a Sefaria Lens notebook backup.', 'BAD_REQUEST');
+      }
+      const counts = { added: 0, updated: 0, unchanged: 0, skipped: 0 };
+      for (const raw of data.items) {
+        const item = this.cleanImported(raw);
+        if (!item) {
+          counts.skipped += 1;
+          continue;
+        }
+        const index = this.items.findIndex((i) => i.kind === item.kind && (item.kind === 'passage'
+          ? i.ref === item.ref
+          : i.question === item.question && i.answer === item.answer));
+        const existing = this.items[index];
+        if (!existing) {
+          if (this.items.length >= MAX_ITEMS) {
+            counts.skipped += 1;
+            continue;
+          }
+          this.items.push({ id: crypto.randomUUID(), ...item });
+          counts.added += 1;
+        } else if (item.updatedAt > (existing.updatedAt || 0)) {
+          const createdAt = Number.isFinite(existing.createdAt)
+            ? Math.min(existing.createdAt, item.createdAt)
+            : item.createdAt;
+          this.items[index] = { id: existing.id, ...item, createdAt };
+          counts.updated += 1;
+        } else {
+          counts.unchanged += 1;
+        }
+      }
+      if (counts.added || counts.updated) this.save();
+      return counts;
+    });
+  }
+
+  /**
+   * An imported file may have been edited by hand, so each entry is rebuilt
+   * from known fields. Returns it without an id, or null if it cannot be kept.
+   */
+  cleanImported(raw) {
+    if (!raw) return null;
+    const time = (value) => (Number.isFinite(value) ? value : this.now());
+    const shared = {
+      note: text(raw.note, MAX_NOTE),
+      createdAt: time(raw.createdAt),
+      updatedAt: time(raw.updatedAt),
+    };
+    if (raw.kind === 'passage') {
+      const ref = line(raw.ref, 300);
+      const bookmarked = raw.bookmarked === true;
+      if (!ref || (!bookmarked && !shared.note)) return null;
+      return {
+        kind: 'passage',
+        ref,
+        open: line(raw.open, 300) || ref,
+        he: text(raw.he, MAX_TEXT),
+        en: text(raw.en, MAX_TEXT),
+        bookmarked,
+        ...shared,
+      };
+    }
+    if (raw.kind === 'answer') {
+      const question = line(raw.question, 600);
+      const answer = text(raw.answer, MAX_ANSWER);
+      if (!question || !answer) return null;
+      return {
+        kind: 'answer',
+        question,
+        answer,
+        caveats: text(raw.caveats, 1000),
+        confidence: line(raw.confidence, 20),
+        model: line(raw.model, 120),
+        sources: cleanSources(raw.sources),
+        ...shared,
+      };
+    }
+    return null;
   }
 
   /** The whole notebook as Markdown, for pasting into anything else. */

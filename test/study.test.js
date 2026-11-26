@@ -162,6 +162,22 @@ test('the service exposes the notebook and keeps it in the app data folder', asy
   );
 });
 
+test('the service backs up and restores the notebook', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sefaria-lens-study-svc-'));
+  const stub = { config: () => ({ configured: false }), abortAll: () => {} };
+  const service = createService({ appDataDir: dir, version: 'test', platform: 'test', llm: stub, sefaria: {} });
+
+  const { item } = await service.call('study.savePassage', { ref: 'Genesis 1:1', bookmarked: true });
+  const { json, count } = await service.call('study.backup');
+  assert.strictEqual(count, 1);
+  await service.call('study.remove', { id: item.id });
+  assert.deepStrictEqual(
+    await service.call('study.restore', { json }),
+    { added: 1, updated: 0, unchanged: 0, skipped: 0 },
+  );
+  assert.strictEqual((await service.call('study.list')).items[0].ref, 'Genesis 1:1');
+});
+
 test('a notebook that exists but cannot be read is never written over', () => {
   const { dir, now } = notebook();
   // A directory where the file should be: reading it fails, and not with ENOENT.
@@ -193,6 +209,84 @@ test('a change that cannot be written is undone', () => {
   assert.deepStrictEqual(study.list().map((i) => [i.ref, i.note]), [['Genesis 1:1', 'kept']]);
   fs.rmdirSync(`${file}.tmp`);
   assert.strictEqual(study.savePassage({ ref: 'Genesis 1:1', note: 'now it saves' }).note, 'now it saves');
+});
+
+// What identifies an entry across notebooks; ids are expected to differ.
+const names = (study) => study.list().map((i) => i.ref || i.question).sort();
+
+test('a backup restores into an empty notebook, and restoring it again changes nothing', () => {
+  const source = notebook();
+  source.study.savePassage({ ref: 'Genesis 1:1', bookmarked: true, note: 'bereshit' });
+  source.study.saveAnswer({ question: 'q', answer: 'a', sources: [{ ref: 'Genesis 1:1' }] });
+  const { json, count } = source.study.exportBackup();
+  assert.strictEqual(count, 2);
+  assert.strictEqual(JSON.parse(json).format, 'sefaria-lens-notebook');
+
+  const target = notebook();
+  assert.deepStrictEqual(target.study.importBackup({ json }), { added: 2, updated: 0, unchanged: 0, skipped: 0 });
+  assert.deepStrictEqual(names(target.study), names(source.study));
+  const oldIds = source.study.list().map((i) => i.id);
+  assert.ok(target.study.list().every((i) => !oldIds.includes(i.id)));
+
+  // An old mtime would be replaced by any rewrite.
+  fs.utimesSync(target.file, new Date(0), new Date(0));
+  const ids = target.study.list().map((i) => i.id);
+  assert.deepStrictEqual(target.study.importBackup({ json }), { added: 0, updated: 0, unchanged: 2, skipped: 0 });
+  assert.strictEqual(fs.statSync(target.file).mtimeMs, 0);
+  assert.deepStrictEqual(target.study.list().map((i) => i.id), ids);
+});
+
+test('on restore the newer note wins and the entry keeps its id', () => {
+  const { study } = notebook();
+  const saved = study.savePassage({ ref: 'Genesis 1:1', note: 'mine' });
+  const backup = (note, updatedAt) => JSON.stringify({
+    format: 'sefaria-lens-notebook',
+    version: 1,
+    items: [{ id: 'other', kind: 'passage', ref: 'Genesis 1:1', note, createdAt: 500, updatedAt }],
+  });
+
+  assert.strictEqual(study.importBackup({ json: backup('older', saved.updatedAt - 1) }).unchanged, 1);
+  assert.strictEqual(study.list()[0].note, 'mine');
+
+  assert.strictEqual(study.importBackup({ json: backup('newer', saved.updatedAt + 1) }).updated, 1);
+  const [item] = study.list();
+  assert.strictEqual(item.note, 'newer');
+  assert.strictEqual(item.id, saved.id);
+  assert.strictEqual(item.createdAt, 500);
+});
+
+test('a file that is not a backup is refused and nothing changes', () => {
+  const { study, file } = notebook();
+  study.savePassage({ ref: 'Genesis 1:1', bookmarked: true });
+  const items = study.list();
+  const body = fs.readFileSync(file, 'utf8');
+  for (const json of [
+    '{"items": [',
+    'null',
+    '{"format":"other","items":[]}',
+    '{"items":{}}',
+    undefined,
+    ' '.repeat(20 * 1024 * 1024 + 1),
+  ]) {
+    assert.throws(() => study.importBackup({ json }), (err) => err.code === 'BAD_REQUEST');
+  }
+  assert.deepStrictEqual(study.list(), items);
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), body);
+});
+
+test('a copy of notebook.json restores, and entries that cannot be kept are skipped', () => {
+  const { study } = notebook();
+  const json = JSON.stringify({
+    version: 1,
+    items: [
+      { id: 'a', kind: 'passage', ref: 'Genesis 1:1', bookmarked: true },
+      { id: 'b', kind: 'passage', ref: 'Genesis 1:2', bookmarked: false, note: '' },
+      { id: 'c', kind: 'highlight', ref: 'Genesis 1:3' },
+    ],
+  });
+  assert.deepStrictEqual(study.importBackup({ json }), { added: 1, updated: 0, unchanged: 0, skipped: 2 });
+  assert.deepStrictEqual(names(study), ['Genesis 1:1']);
+  assert.strictEqual(study.list()[0].open, 'Genesis 1:1');
 });
 
 test('one damaged entry does not sink the export', () => {
