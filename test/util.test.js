@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { toSegments, stripHtml, parseSearchId, clip, isHebrew } = require('../src/util.js');
+const { toSegments, stripHtml, parseSearchId, clip, isHebrew, normQuery, estimateTokens } = require('../src/util.js');
 
 test('each top-level array entry is its own segment', () => {
   assert.deepStrictEqual(toSegments(['one', 'two', 'three']), ['one', 'two', 'three']);
@@ -111,4 +111,30 @@ test('clip respects a budget', () => {
 test('isHebrew', () => {
   assert.strictEqual(isHebrew('שלום'), true);
   assert.strictEqual(isHebrew('shalom'), false);
+});
+
+test('normQuery collapses whitespace and trims', () => {
+  assert.strictEqual(normQuery('  a \t b\n\nc  '), 'a b c');
+});
+
+test('normQuery returns an empty string for missing input', () => {
+  assert.strictEqual(normQuery(null), '');
+  assert.strictEqual(normQuery(undefined), '');
+  assert.strictEqual(normQuery(''), '');
+});
+
+test('estimateTokens is zero for empty input', () => {
+  assert.strictEqual(estimateTokens(''), 0);
+  assert.strictEqual(estimateTokens(null), 0);
+  assert.strictEqual(estimateTokens(undefined), 0);
+});
+
+test('estimateTokens weighs Hebrew more heavily than other text', () => {
+  assert.strictEqual(estimateTokens('abcdefgh'), 3);
+  assert.strictEqual(estimateTokens('שלום'), 4);
+  assert.ok(estimateTokens('שלוםשלום') > estimateTokens('abcdefgh'));
+});
+
+test('estimateTokens accepts non-string input', () => {
+  assert.strictEqual(estimateTokens(1234), 2);
 });
