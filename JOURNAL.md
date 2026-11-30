@@ -29,6 +29,13 @@ Working log for Sefaria Lens. Read it at the start of every session; add an entr
 
 ## Sessions
 
+### 2026-11-30 — three small safe improvements
+
+- `src/util.js`: `toSegments` now maps with `flattenNode` instead of an inline copy of it; comment added on `flattenNode`. No behaviour change.
+- New `test/schemas.test.js`: `schemaFor` lookups and null cases, and every schema's `required` names exist in its `properties` (a typo would make a local model's grammar unsatisfiable).
+- `test/util.test.js`: tests for `normQuery` and `estimateTokens`, which had none.
+- Done through Cortex limbs; the local 7B model mangled the util test edit (dropped existing lines), so it was redone on Sonnet.
+
 ### 2026-11-26 — feature review via Cortex: calendar, shortcuts, backup, release remote
 
 - Today's learning: a sidebar panel of Sefaria's calendar entries with a remembered Diaspora/Israel toggle (`Sefaria.calendars()`, RPC `calendar.today`, `test/calendar.test.js`). It lives in its own file, `renderer/calendar.js`, like `notebook.js`.
