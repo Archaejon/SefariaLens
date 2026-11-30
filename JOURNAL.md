@@ -7,24 +7,35 @@ Working log for Sefaria Lens. Read it at the start of every session; add an entr
 - **Version:** 1.0.11 (tag `v1.0.11`, released 2026-11-25 on GitHub: https://github.com/Archaejon/SefariaLens/releases/tag/v1.0.11). `main` is at the release plus journal updates. Codeberg still has only 1.0.10.
 - **Remotes:** `github` → https://github.com/Archaejon/SefariaLens (public, pushes work). `origin` → Codeberg `Archaejon/SefariaLens`; fetch and push fail from this machine with `Permission denied (publickey)`.
 - **CI:** GitHub Actions (`.github/workflows/ci.yml`) runs a syntax check and the tests on every push to `main` and pull request; a `v<version>` tag also builds the portable exe on a Windows runner and publishes a GitHub release; a manual run builds the exe as a 7-day artifact. No secret needed. The Woodpecker file is kept for Codeberg.
-- **Unreleased on `main`:** the notebook feature for 1.1 (commit `ce7e89a`, pushed to GitHub). Version is still 1.0.11.
-- **Tests:** 225 passing. This machine has no Node on the PATH (`.tools/node` and `node_modules/electron` are Windows binaries), so run them in Docker:
+- **Unreleased on `main`:** the notebook feature for 1.1 (commit `ce7e89a`, pushed to GitHub). The 1.1 work now also includes ESLint in CI, the smoke test moved to `electron/smoke.js` and run on the packaged exe in the Windows CI job, and Save as file for the Markdown export (commits `271e734`, `5c2e949`, `8e6d580`). Version is still 1.0.11.
+- **Recommended for merge (Cortex session), unreleased:** Today's learning, reader keyboard shortcuts, notebook backup/restore, and `--remote` for `npm run release`.
+- **Tests:** 225 passing (test count not re-measured this session). This machine has no Node on the PATH (`.tools/node` and `node_modules/electron` are Windows binaries), so run them in Docker:
   `docker run --rm -v "$PWD":/app:ro -w /app node:22-bookworm-slim node --test test/*.test.js`
 - **Pushing to GitHub:** the `github` remote uses the SSH host alias `github-sefarialens` (in `~/.ssh/config`), which selects the deploy key `~/.ssh/sefarialens_github_ed25519`. That key is a write deploy key on this one repository. The machine's other GitHub key belongs to a different repository and cannot push here.
 
 ## Open items
 
-- `npm run release` (`tools/release.js`, `tools/watch-release.js`) still pushes to `origin` and watches Woodpecker. Until it learns about GitHub, use `--no-push` and push the tag by hand, or bump and tag manually.
-- The packaged exe is never launched by anyone before release. `electron/main.js` already has a headless smoke mode (`SEFARIA_LENS_SMOKE=1`); running it against the built exe in the Windows CI job would close that gap (it calls the live Sefaria API, so allow for a flaky network).
+- The release tool supports `--remote github`; not yet exercised on a real release.
 - Electron is pinned at `^33`, which dates from late 2024; check the current supported line and upgrade.
-- No real linter yet; CI only runs `node --check` over tracked `.js` files.
-- Audit findings not addressed: `renderer/app.js` is one 2,400-line file with 49 `innerHTML` sites and no tests; the 300-line smoke test lives in `electron/main.js`.
+- Audit findings not addressed: `renderer/app.js` is one 2,400-line file with 49 `innerHTML` sites and no tests.
+- Today's learning and notebook backup/restore have not been checked in the browser harness or the packaged app.
+- No README screenshot of the Today's learning panel.
+- A large notebook backup could exceed the 20 MB cap in the Electron save-file handler.
+- `withTranslit` and the `translit` RPC in `src/service.js` both hard-code the list of seven styles.
 - Decide which remote is canonical. README, CONTRIBUTING and the release tools all point at Codeberg.
 - `dist/` (980 MB of old exes) and `.tools/` (272 MB) are git-ignored local clutter.
-- Notebook follow-ups: save the Markdown export to a file (needs a save dialog in Electron; today it is clipboard only); saving an AI-written answer was not exercised in the browser (no provider on this machine), only through the store tests; the packaged Electron app has not been run with the feature; no notebook step in the smoke test; no README screenshot.
-- Product ideas, by value for effort: calendar entry points (parasha, Daf Yomi, 929); export to Markdown/PDF; offline pinning of works; Linux and macOS builds; stress marks in transliteration; semantic retrieval for Ask.
+- Notebook follow-ups: saving an AI-written answer was not exercised in the browser (no provider on this machine), only through the store tests; the packaged Electron app has not been run with the feature; no README screenshot.
+- Product ideas, by value for effort: export to Markdown/PDF; offline pinning of works; Linux and macOS builds; stress marks in transliteration; semantic retrieval for Ask.
 
 ## Sessions
+
+### 2026-11-26 — feature review via Cortex: calendar, shortcuts, backup, release remote
+
+- Today's learning: a sidebar panel of Sefaria's calendar entries with a remembered Diaspora/Israel toggle (`Sefaria.calendars()`, RPC `calendar.today`, `test/calendar.test.js`). It lives in its own file, `renderer/calendar.js`, like `notebook.js`.
+- Reader shortcuts: ← or [ and → or ] for the previous and next section, / for the reference field; ignored while typing in a field and outside the reader.
+- Notebook backup and restore (`study.backup`, `study.restore`). Restore merges rather than replaces, because notes are irreplaceable.
+- `npm run release` takes `--remote`. GitHub detection accepts SSH aliases because the project's remote is `github-sefarialens`.
+- Recommended for merge, not released. Left: a manual check in the browser harness, then the 1.1 release.
 
 ### 2026-11-26 — notebook (bookmarks, notes, saved answers) for 1.1
 
