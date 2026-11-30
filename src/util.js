@@ -99,13 +99,10 @@ function toSegments(text) {
   if (text == null) return [];
   if (typeof text === 'string') return [text];
   if (!Array.isArray(text)) return [String(text)];
-  return text.map((node) => {
-    if (node == null) return '';
-    if (Array.isArray(node)) return node.map(flattenNode).join(' ');
-    return String(node);
-  });
+  return text.map(flattenNode);
 }
 
+// One segment as a single string: nested arrays (sub-parts of a segment) are joined with spaces.
 function flattenNode(node) {
   if (node == null) return '';
   if (Array.isArray(node)) return node.map(flattenNode).join(' ');
