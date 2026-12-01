@@ -7,9 +7,8 @@ Working log for Sefaria Lens. Read it at the start of every session; add an entr
 - **Version:** 1.0.11 (tag `v1.0.11`, released 2026-11-25 on GitHub: https://github.com/Archaejon/SefariaLens/releases/tag/v1.0.11). `main` is at the release plus journal updates. Codeberg still has only 1.0.10.
 - **Remotes:** `github` → https://github.com/Archaejon/SefariaLens (public, pushes work). `origin` → Codeberg `Archaejon/SefariaLens`; fetch and push fail from this machine with `Permission denied (publickey)`.
 - **CI:** GitHub Actions (`.github/workflows/ci.yml`) runs a syntax check and the tests on every push to `main` and pull request; a `v<version>` tag also builds the portable exe on a Windows runner and publishes a GitHub release; a manual run builds the exe as a 7-day artifact. No secret needed. The Woodpecker file is kept for Codeberg.
-- **Unreleased on `main`:** the notebook feature for 1.1 (commit `ce7e89a`, pushed to GitHub). The 1.1 work now also includes ESLint in CI, the smoke test moved to `electron/smoke.js` and run on the packaged exe in the Windows CI job, and Save as file for the Markdown export (commits `271e734`, `5c2e949`, `8e6d580`). Version is still 1.0.11.
-- **Recommended for merge (Cortex session), unreleased:** Today's learning, reader keyboard shortcuts, notebook backup/restore, and `--remote` for `npm run release`.
-- **Tests:** 225 passing (test count not re-measured this session). This machine has no Node on the PATH (`.tools/node` and `node_modules/electron` are Windows binaries), so run them in Docker:
+- **Unreleased on `main` (all pushed to GitHub), the 1.1 work:** the notebook (bookmarks, notes, saved answers, Markdown export, Save as file, JSON backup and restore), Today's learning in the sidebar, reader keyboard shortcuts, ESLint in CI, the smoke test in `electron/smoke.js` run on the packaged build in CI, `--remote` for `npm run release`, and the fixes from the 2026-11-26 review (including the search-ref bug that shipped in 1.0.11).
+- **Tests:** 258 passing, ESLint clean (`npm run lint`). This machine has no Node on the PATH (`.tools/node` and `node_modules/electron` are Windows binaries), so run both in Docker:
   `docker run --rm -v "$PWD":/app:ro -w /app node:22-bookworm-slim node --test test/*.test.js`
 - **Pushing to GitHub:** the `github` remote uses the SSH host alias `github-sefarialens` (in `~/.ssh/config`), which selects the deploy key `~/.ssh/sefarialens_github_ed25519`. That key is a write deploy key on this one repository. The machine's other GitHub key belongs to a different repository and cannot push here.
 
@@ -18,7 +17,7 @@ Working log for Sefaria Lens. Read it at the start of every session; add an entr
 - The release tool supports `--remote github`; not yet exercised on a real release.
 - Electron is pinned at `^33`, which dates from late 2024; check the current supported line and upgrade.
 - Audit findings not addressed: `renderer/app.js` is one 2,400-line file with 49 `innerHTML` sites and no tests.
-- Today's learning and notebook backup/restore have not been checked in the browser harness or the packaged app.
+- Today's learning, the shortcuts and backup/restore were checked in the browser harness on 2026-12-01, not in the packaged app. The smoke test does not cover them. Notebook Save as file and Back up use the Electron Save dialog, which nothing has exercised.
 - No README screenshot of the Today's learning panel.
 - A large notebook backup could exceed the 20 MB cap in the Electron save-file handler.
 - `withTranslit` and the `translit` RPC in `src/service.js` both hard-code the list of seven styles.
@@ -28,6 +27,14 @@ Working log for Sefaria Lens. Read it at the start of every session; add an entr
 - Product ideas, by value for effort: export to Markdown/PDF; offline pinning of works; Linux and macOS builds; stress marks in transliteration; semantic retrieval for Ask.
 
 ## Sessions
+
+### 2026-12-01 — review of the Cortex work, sidebar fix, push
+
+- `main` was 20 commits ahead of GitHub with work from Cortex limbs that nobody had run in a browser. Read the whole diff, ran lint and the 258 tests, then checked it in the harness: Today's learning loads nine entries and opens them, `]` and `/` work in the reader, a notebook backup restores after the notebook is emptied, and a non-backup file is refused.
+- Fixed one thing the browser showed: the sidebar split its spare height evenly, so Today's learning got a two-row scrolling slot. The sections now keep their height and the sidebar scrolls as one column (`renderer/styles.css`).
+- Committed `test/schemas.test.js`, which the 2026-11-30 entry described but which was sitting untracked.
+- Pushed everything to `github`. Not released: version is still 1.0.11, and 1.0.11 still carries the search bug for works with parentheses in their name, so 1.1.0 (or a 1.0.12) is the next step.
+- Left alone: the Cortex worktree and branch `limb/claude-sonnet/t36y55xhpf` (an older version of the schemas test), and the Electron upgrade (33 → 45 is twelve major versions; it needs a branch and the CI smoke test, not an unattended change to `main`).
 
 ### 2026-11-30 — three small safe improvements
 

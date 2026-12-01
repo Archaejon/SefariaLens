@@ -128,7 +128,12 @@ a:hover { text-decoration: underline; }
   font-size: 11px;
 }
 
-.side-section { flex: 1; min-height: 0; overflow: auto; }
+/* Recents and today's learning are taller together than a small window, and
+   splitting the space left each a two-row slot. They keep their height and the
+   sidebar scrolls as one column, with the footer held at the bottom. */
+.sidebar { overflow-y: auto; }
+.side-section { flex: 0 0 auto; }
+.sidebar-foot { margin-top: auto; }
 .side-section h2 {
   font-size: 10.5px; text-transform: uppercase; letter-spacing: .15em;
   color: var(--muted); font-weight: 600; margin: 0 0 9px 10px;
