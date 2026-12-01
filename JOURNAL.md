@@ -4,17 +4,16 @@ Working log for Sefaria Lens. Read it at the start of every session; add an entr
 
 ## Current state
 
-- **Version:** 1.0.11 (tag `v1.0.11`, released 2026-11-25 on GitHub: https://github.com/Archaejon/SefariaLens/releases/tag/v1.0.11). `main` is at the release plus journal updates. Codeberg still has only 1.0.10.
+- **Version:** 1.1.0 (tag `v1.1.0`, released 2026-12-01 on GitHub: https://github.com/Archaejon/SefariaLens/releases/tag/v1.1.0). `main` is at the release plus this journal entry. Codeberg still has only 1.0.10.
 - **Remotes:** `github` → https://github.com/Archaejon/SefariaLens (public, pushes work). `origin` → Codeberg `Archaejon/SefariaLens`; fetch and push fail from this machine with `Permission denied (publickey)`.
 - **CI:** GitHub Actions (`.github/workflows/ci.yml`) runs a syntax check and the tests on every push to `main` and pull request; a `v<version>` tag also builds the portable exe on a Windows runner and publishes a GitHub release; a manual run builds the exe as a 7-day artifact. No secret needed. The Woodpecker file is kept for Codeberg.
-- **Unreleased on `main` (all pushed to GitHub), the 1.1 work:** the notebook (bookmarks, notes, saved answers, Markdown export, Save as file, JSON backup and restore), Today's learning in the sidebar, reader keyboard shortcuts, ESLint in CI, the smoke test in `electron/smoke.js` run on the packaged build in CI, `--remote` for `npm run release`, and the fixes from the 2026-11-26 review (including the search-ref bug that shipped in 1.0.11).
 - **Tests:** 258 passing, ESLint clean (`npm run lint`). This machine has no Node on the PATH (`.tools/node` and `node_modules/electron` are Windows binaries), so run both in Docker:
   `docker run --rm -v "$PWD":/app:ro -w /app node:22-bookworm-slim node --test test/*.test.js`
 - **Pushing to GitHub:** the `github` remote uses the SSH host alias `github-sefarialens` (in `~/.ssh/config`), which selects the deploy key `~/.ssh/sefarialens_github_ed25519`. That key is a write deploy key on this one repository. The machine's other GitHub key belongs to a different repository and cannot push here.
 
 ## Open items
 
-- The release tool supports `--remote github`; not yet exercised on a real release.
+- The release tool supports `--remote github`, but 1.1.0 was still bumped and tagged by hand: the script needs Node and git together, and this machine only has Node in a Docker image without git.
 - Electron is pinned at `^33`, which dates from late 2024; check the current supported line and upgrade.
 - Audit findings not addressed: `renderer/app.js` is one 2,400-line file with 49 `innerHTML` sites and no tests.
 - Today's learning, the shortcuts and backup/restore were checked in the browser harness on 2026-12-01, not in the packaged app. The smoke test does not cover them. Notebook Save as file and Back up use the Electron Save dialog, which nothing has exercised.
@@ -27,6 +26,13 @@ Working log for Sefaria Lens. Read it at the start of every session; add an entr
 - Product ideas, by value for effort: export to Markdown/PDF; offline pinning of works; Linux and macOS builds; stress marks in transliteration; semantic retrieval for Ask.
 
 ## Sessions
+
+### 2026-12-01 — release 1.1.0
+
+- Bumped `package.json`, the lockfile and the two README exe references, committed `Release 1.1.0` (`590c7d7`), tagged `v1.1.0` with the notes as the annotation, pushed both to `github`. Lint clean and 258 tests passing beforehand.
+- The tag build passed, including the smoke test of the packaged app, and published `SefariaLens-1.1.0-portable.exe` (74.4 MB) with `SHA256SUMS.txt`; the digest GitHub reports matches the checksum file (`e7cdeb47…072ae9a8`).
+- 1.1.0 carries the fix for the 1.0.11 search bug (refs with parentheses), so 1.0.11 is superseded.
+- Still not exercised in the packaged app: Today's learning, the shortcuts, backup/restore and the Save dialogs. The exe was not downloaded or launched by hand.
 
 ### 2026-12-01 — review of the Cortex work, sidebar fix, push
 
