@@ -63,6 +63,12 @@ also packages the portable exe on a Windows runner and publishes the release.
 It needs no setup and no secret. A manual run from the Actions tab builds the
 exe without releasing it.
 
+[.github/workflows/pages.yml](.github/workflows/pages.yml) redeploys the web
+version to GitHub Pages on every push to `main`. Anything under `src/` must
+therefore keep working in a browser: a new `node:` built-in needs a stand-in in
+`web/` (the build fails with a message naming it), and `test/web.test.js` runs
+the bundle in a fake page.
+
 Codeberg builds this repository with Woodpecker: pushes and pull requests run
 the test suite on Node 22, and tags additionally package the Windows portable
 exe and publish it. Enabling CI on a fork, the repository secret the release

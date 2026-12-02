@@ -1799,6 +1799,21 @@ function renderProviderOptions() {
     `<option value="${esc(id)}">${esc(p.label)}</option>`).join('');
 }
 
+
+/** Where a typed API key ends up: the web version has no OS keychain. */
+function keyStorageNote() {
+  return api.platform === 'web'
+    ? 'kept in this browser, not encrypted'
+    : 'stored locally, encrypted when the OS supports it';
+}
+
+/** A page can only reach Ollama once Ollama is told to accept its origin. */
+function ollamaWebNote() {
+  return api.platform === 'web'
+    ? ` From the web version, Ollama must also allow this site: set OLLAMA_ORIGINS=${location.origin} and restart it.`
+    : '';
+}
+
 function fillSettings() {
   if (!S.settings) return;
   const s = S.settings;
@@ -1808,7 +1823,7 @@ function fillSettings() {
   $('#set-apikey').value = '';
   $('#set-apikey').placeholder = s.hasKey
     ? 'a key is saved — type to replace'
-    : 'stored locally, encrypted when the OS supports it';
+    : keyStorageNote();
   $('#set-style').value = s.style || 'modern';
   $('#set-font').value = s.fontSize || 20;
   $('#set-diacritics').checked = s.diacritics !== false;
@@ -1886,10 +1901,10 @@ function setupProviderChanged() {
   $('#setup-hint').textContent = id === 'freebuff'
     ? 'Questions go through a local named pipe. Start the worker with “npm run freebuff-fifo”; no key is needed.'
     : local
-      ? 'Ollama runs on this machine. Start it first; no key is needed.'
+      ? `Ollama runs on this machine. Start it first; no key is needed.${ollamaWebNote()}`
       : id === 'custom'
         ? 'Any OpenAI-compatible /chat/completions endpoint: base URL, model, and key.'
-        : (p.docs ? `Get a key at ${p.docs}. It is stored locally and encrypted when the OS supports it.` : '');
+        : (p.docs ? `Get a key at ${p.docs}. It is ${keyStorageNote()}.` : '');
   refreshLocalStatus('setup');
 }
 

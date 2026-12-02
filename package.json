@@ -8,6 +8,7 @@
   "scripts": {
     "start": "electron .",
     "dev": "node tools/devserver.js",
+    "build:web": "node tools/build-web.js",
     "test": "node --test test/*.test.js",
     "lint": "eslint .",
     "icon": "node tools/make-icon.js",

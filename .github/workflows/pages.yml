@@ -1,0 +1,48 @@
+# Publishes the web version to GitHub Pages: the renderer plus the service
+# layer bundled to run in the page (tools/build-web.js). Every push to main
+# redeploys, after the tests pass; it can also be run by hand.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One deployment at a time; a newer push waits rather than cancelling an
+  # upload halfway through.
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The tests and the build need Node alone: no dependencies to install.
+      - name: Test
+        run: node --test test/*.test.js
+      - name: Build the web version
+        run: node tools/build-web.js
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

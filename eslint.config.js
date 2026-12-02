@@ -21,7 +21,7 @@ const rules = {
 };
 
 module.exports = [
-  { ignores: ['dist/**', 'node_modules/**', '.tools/**', 'tools/appdata/**'] },
+  { ignores: ['dist/**', 'dist-web/**', 'node_modules/**', '.tools/**', 'tools/appdata/**'] },
   {
     files: ['**/*.js'],
     languageOptions: {
@@ -30,6 +30,14 @@ module.exports = [
       globals: { ...globals.node },
     },
     rules,
+  },
+  {
+    // Stand-ins for node: built-ins and the entry point of the web version.
+    // They are CommonJS like src/, but run in a page (tools/build-web.js).
+    files: ['web/**/*.js'],
+    languageOptions: {
+      globals: { ...globals.browser },
+    },
   },
   {
     // The renderer is classic scripts sharing one global scope, in the order

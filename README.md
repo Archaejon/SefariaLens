@@ -20,6 +20,8 @@ Texts, translations, links, and lexicon entries come from the public Sefaria API
 
 ## Run it
 
+**In the browser**: <https://archaejon.github.io/SefariaLens/>. Nothing to install; see [The web version](#the-web-version) for how it differs from the desktop app.
+
 **Prebuilt app** (Windows x64): download `SefariaLens-1.1.0-portable.exe` from the **Releases** page of this repository. Double-click it; no installation or admin rights are required. The portable build unpacks to a temp folder at launch. Each release publishes `SHA256SUMS.txt` next to the exe (`sha256sum -c SHA256SUMS.txt`).
 
 **From source** (Node 18+):
@@ -28,11 +30,23 @@ Texts, translations, links, and lexicon entries come from the public Sefaria API
 npm install
 npm start          # Electron window
 npm run dev        # browser harness at http://127.0.0.1:4173
+npm run build:web  # the web version, as static files in dist-web/
 npm test           # node:test suites, no network or API key needed
 npm run dist       # build dist/SefariaLens-1.1.0-portable.exe
 ```
 
 `npm run dev` serves the same UI and RPC service over HTTP, which is handy for working on the interface without rebuilding the desktop app. The test suite uses a bundled mock OpenAI-compatible server (`test/mock-llm.js`), so no provider key is required to run it.
+
+### The web version
+
+The same interface runs as a static site, published to GitHub Pages from `main`. There is no server behind it: the service layer the desktop app runs in Electron is bundled into the page by [tools/build-web.js](tools/build-web.js) and talks to Sefaria directly from the browser. `npm run build:web` writes the site to `dist-web/`; any static file server can host it.
+
+What is different from the desktop app:
+
+- **Settings and the notebook live in that browser's storage**, for that site, on that device. Clearing the site's data deletes them, so use **Back up** in the Notebook view for anything worth keeping. Browser storage holds about 5 MB; a save that does not fit is refused with a message rather than dropped.
+- **An API key is stored as typed, unencrypted**, in the same browser storage, because a page has no OS keychain. It is sent only to the provider you chose. Prefer a key you can revoke or cap.
+- **The library cache lasts for the tab**, not thirty days.
+- **Ollama needs to allow the site.** A page can reach a model on your own machine only if Ollama accepts its origin: start it with `OLLAMA_ORIGINS=https://archaejon.github.io` (your own address if you host a copy). The Freebuff pipe is desktop only, and a custom endpoint must be `https://` or on `localhost`.
 
 ### Releases are built in CI
 
@@ -351,6 +365,8 @@ src/cache.js         disk + memory cache, pruned by age and count
 src/util.js          HTML/footnote stripping, segment normalisation, ref parsing
 renderer/            plain HTML/CSS/JS UI (no build step); notebook.js holds the notebook's UI
 renderer/calendar.js  the Today's learning panel
+web/                 the web version: its entry point and browser stand-ins for node:fs, path, crypto, os, net
+tools/build-web.js   bundles src/ and web/ into one script and writes the static site to dist-web/
 tools/devserver.js   browser harness exposing the same RPC over HTTP, same-origin only
 tools/shoot.js       offscreen Electron screenshot harness
 tools/release.js     cut a version tag; tools/watch-release.js follows its pipeline
@@ -369,6 +385,8 @@ Transliteration and the app's own code are original to this project and released
 
 Questions go to your selected AI provider; passage text from Sefaria is included in the prompt. Sefaria receives only text/search requests and the calendar request for Today's learning, which sends only the date and the Diaspora/Israel choice. Nothing else leaves the machine; the notebook in particular is never sent to Sefaria or to a model. Responses are cached locally under the Electron user-data directory; entries older than thirty days are removed at startup, and deleting that folder clears the rest.
 
+The web version makes the same requests, from your browser instead of from the app. It has no server of its own and no analytics; GitHub, which hosts the files, sees the page being loaded like any other website.
+
 ## Continuous integration
 
 Two pipelines do the same job, one per forge: [.github/workflows/ci.yml](.github/workflows/ci.yml) on GitHub and [.woodpecker.yml](.woodpecker.yml) on Codeberg.
@@ -384,6 +402,8 @@ Nothing needs enabling: the workflow runs as soon as it is on `main`, and the re
 | manual run (**Actions → CI → Run workflow**) | `test`, `build-portable` | the same build, kept for seven days as a workflow artifact instead of being released |
 
 `git tag -a v1.0.11 -F notes.md && git push github v1.0.11` is the whole release on GitHub. Re-running a tag build replaces the assets of an existing release.
+
+A second workflow, [.github/workflows/pages.yml](.github/workflows/pages.yml), runs the tests, builds [the web version](#the-web-version) and deploys it to GitHub Pages on every push to `main`. It needs Pages switched on once for the repository, with **GitHub Actions** as the source (**Settings → Pages**).
 
 Before anything is published the Windows job launches the app it just built with `SEFARIA_LENS_SMOKE=1` ([electron/smoke.js](electron/smoke.js)): headless, on a throwaway profile, it opens passages, switches a translation, picks a commentary, walks the library breadcrumb and writes, lists and removes a notebook entry, then exits 0 or 1 and prints what it saw. It reads the live Sefaria API, so a failure gets one retry before the build is failed. `npm run release` takes `--remote <name>` (default `origin`, or `$SEFARIA_LENS_RELEASE_REMOTE`), used for the tag-exists check and both pushes. When that remote is on GitHub (github.com, or an SSH alias containing "github" such as this project's `github-sefarialens`), the command does not watch Woodpecker; it prints the GitHub Actions URL instead, because Actions builds and publishes the tag. A GitHub release is therefore `npm run release -- <version|patch|minor> --remote github`.
 
