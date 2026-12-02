@@ -4,14 +4,19 @@ Working log for Sefaria Lens. Read it at the start of every session; add an entr
 
 ## Current state
 
-- **Version:** 1.1.0 (tag `v1.1.0`, released 2026-12-01 on GitHub: https://github.com/Archaejon/SefariaLens/releases/tag/v1.1.0). `main` is at the release plus this journal entry. Codeberg still has only 1.0.10.
+- **Version:** 1.1.0 (tag `v1.1.0`, released 2026-12-01 on GitHub: https://github.com/Archaejon/SefariaLens/releases/tag/v1.1.0). `main` is ahead of the release by the web version (unreleased as an exe; the only desktop-visible change is two hint strings). Codeberg still has only 1.0.10.
+- **Web version:** live at https://archaejon.github.io/SefariaLens/, deployed from `main` by `.github/workflows/pages.yml` on every push. Built by `node tools/build-web.js` into `dist-web/` (git-ignored). Pages is enabled on the repository with GitHub Actions as the source.
 - **Remotes:** `github` → https://github.com/Archaejon/SefariaLens (public, pushes work). `origin` → Codeberg `Archaejon/SefariaLens`; fetch and push fail from this machine with `Permission denied (publickey)`.
 - **CI:** GitHub Actions (`.github/workflows/ci.yml`) runs a syntax check and the tests on every push to `main` and pull request; a `v<version>` tag also builds the portable exe on a Windows runner and publishes a GitHub release; a manual run builds the exe as a 7-day artifact. No secret needed. The Woodpecker file is kept for Codeberg.
-- **Tests:** 258 passing, ESLint clean (`npm run lint`). This machine has no Node on the PATH (`.tools/node` and `node_modules/electron` are Windows binaries), so run both in Docker:
+- **Tests:** 269 passing, ESLint clean (`npm run lint`). This machine has no Node on the PATH (`.tools/node` and `node_modules/electron` are Windows binaries), so run both in Docker:
   `docker run --rm -v "$PWD":/app:ro -w /app node:22-bookworm-slim node --test test/*.test.js`
 - **Pushing to GitHub:** the `github` remote uses the SSH host alias `github-sefarialens` (in `~/.ssh/config`), which selects the deploy key `~/.ssh/sefarialens_github_ed25519`. That key is a write deploy key on this one repository. The machine's other GitHub key belongs to a different repository and cannot push here.
 
 ## Open items
+
+- Web version, not exercised: a real AI answer from the browser (no key or Ollama here; only the providers' CORS preflights were checked with curl, and OpenAI, Groq and OpenRouter accept them), Firefox and Safari, and a phone-width layout.
+- Web version, known limits: the library cache is memory-only, so every reload refetches; the notebook shares localStorage's ~5 MB; a second tab's notebook view does not redraw when the first tab saves (its store reloads, so nothing is overwritten).
+- The repository's About box has no link to the site; that is a repository setting, left for the owner.
 
 - The release tool supports `--remote github`, but 1.1.0 was still bumped and tagged by hand: the script needs Node and git together, and this machine only has Node in a Docker image without git.
 - Electron is pinned at `^33`, which dates from late 2024; check the current supported line and upgrade.
@@ -26,6 +31,15 @@ Working log for Sefaria Lens. Read it at the start of every session; add an entr
 - Product ideas, by value for effort: export to Markdown/PDF; offline pinning of works; Linux and macOS builds; stress marks in transliteration; semantic retrieval for Ask.
 
 ## Sessions
+
+### 2026-12-02 — web version on GitHub Pages
+
+- Asked to "host on my GitHub"; the owner chose a web version of the app over a landing page.
+- The service layer now also runs in the page. `tools/build-web.js` is a small module-registry bundler (no dependency): it follows `require()` from `web/main.js`, maps `node:fs/path/crypto/os/net` to stand-ins in `web/`, and writes `dist-web/` with the renderer, the bundle as `service.js`, and an `index.html` whose CSP `connect-src` is widened to `https:` and localhost. `web/main.js` defines `window.sefariaLens`, so `renderer/bridge.js` is unchanged.
+- Decisions: settings and notebook in localStorage, one entry per file, and a refused write throws so a note is never silently lost; the cache folder is refused so `Cache` stays in memory and the quota is left to the notebook; SHA-1 is written out because the callers need a hash synchronously; the bundle wraps `fetch` to drop `User-Agent`, `Content-Type` on GETs and the attribution headers outside OpenRouter, which would otherwise fail or add preflights; the Freebuff pipe provider is removed on the web; values crossing the bridge are `structuredClone`d as IPC would.
+- Renderer: the two key-storage hints say "kept in this browser, not encrypted" on the web, and the Ollama hint explains `OLLAMA_ORIGINS`.
+- `test/web.test.js` runs the bundle in a `vm` page (11 tests: SHA-1 against Node, persistence across a reload, quota refusal, headers, another tab's save). 269 tests, lint clean.
+- Checked locally in the browser (reader, search, commentaries, word study, a note surviving a reload, Today's learning) and on the live site (app.info, calendar, search, no console errors). Commit `8a22e5e`; Pages enabled through Composio; CI and Pages runs both passed.
 
 ### 2026-12-01 — release 1.1.0
 
